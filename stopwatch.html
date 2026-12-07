@@ -1,0 +1,1100 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>계절 스탑워치</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --accent:#ffd88a; --text:#fff; --sub:rgba(255,255,255,.72);
+    --glass:rgba(18,32,58,.32); --border:rgba(255,255,255,.3);
+    --b1:#b3261e; --b1hi:#ff6b5b; --b2:#14613f; --b2hi:#43b77a;
+    --ring:#ffe3a3; --best:#9ff0c0; --worst:#ffb3ab;
+  }
+  html, body { height: 100%; }
+  body {
+    font-family: "Segoe UI", -apple-system, "Malgun Gothic", "Apple SD Gothic Neo", sans-serif;
+    color: var(--text); overflow-x: hidden; background: #0b1630;
+  }
+  /* 실제 사진 배경 (천천히 다가가는 켄 번즈 효과) */
+  .photo {
+    position: fixed; inset: -4%; z-index: 0; background: center / cover no-repeat;
+    opacity: 0; transition: opacity 1.8s ease;
+  }
+  .photo.show { opacity: 1; animation: kenburns 46s ease-in-out infinite alternate; }
+  @keyframes kenburns { from { transform: scale(1) translate(0, 0); } to { transform: scale(1.09) translate(-1.6%, -1.1%); } }
+  #scene { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 1; display: block; }
+  .vignette {
+    position: fixed; inset: 0; z-index: 1; pointer-events: none; opacity: 0; transition: opacity 1.8s;
+    background: radial-gradient(ellipse at 50% 45%, rgba(0,0,0,0) 50%, rgba(0,0,0,.5) 100%);
+  }
+  body.photo-mode .vignette { opacity: 1; }
+  body.photo-mode .card {
+    background-color: rgba(8,12,22,.22);
+    backdrop-filter: blur(24px) saturate(1.35); -webkit-backdrop-filter: blur(24px) saturate(1.35);
+  }
+  body.photo-mode .deco { display: none; }
+  body.photo-mode .time .icon:not(.cue) { filter: grayscale(1) brightness(2.2); }
+  /* 넓은 화면에선 카드를 왼쪽에 두어 사진의 주인공이 보이게 */
+  @media (min-width: 1000px) {
+    body.photo-mode .stage { justify-content: flex-start; padding-left: max(40px, 7vw); }
+  }
+  .credit {
+    position: fixed; left: 14px; bottom: 10px; z-index: 3; font-size: 11px;
+    color: rgba(255,255,255,.75); text-shadow: 0 1px 3px rgba(0,0,0,.6);
+  }
+  .credit a { color: inherit; }
+  .credit:empty { display: none; }
+  .stage {
+    position: relative; z-index: 2; min-height: 100%;
+    display: flex; justify-content: center; align-items: flex-start;
+    padding: 84px 16px 40px;
+  }
+
+  /* ── 카드 ───────────────────────── */
+  .card {
+    position: relative; width: min(92vw, 400px);
+    padding: 26px 22px 18px; border-radius: 28px;
+    background: var(--glass);
+    border: 1px solid var(--border);
+    backdrop-filter: blur(14px) saturate(1.2);
+    -webkit-backdrop-filter: blur(14px) saturate(1.2);
+    box-shadow: 0 20px 60px rgba(0,0,0,.28), inset 0 1px 0 rgba(255,255,255,.25);
+    text-align: center;
+    transition: background .8s, border-color .8s;
+  }
+  .cap { position: absolute; left: 0; right: 0; top: -16px; height: 34px; pointer-events: none; }
+  .cap svg { width: 100%; height: 100%; display: block; filter: drop-shadow(0 3px 4px rgba(0,40,90,.18)); }
+  .deco { position: absolute; font-size: 26px; pointer-events: none; filter: drop-shadow(0 2px 3px rgba(0,0,0,.25)); }
+  .deco.d1 { left: -12px; bottom: 40px; transform: rotate(-12deg); }
+  .deco.d2 { right: -10px; bottom: -12px; transform: rotate(10deg); }
+
+  header .date { font-size: 13px; letter-spacing: .5px; color: var(--sub); }
+  header .special {
+    display: inline-block; margin-top: 8px; padding: 5px 12px; border-radius: 99px;
+    font-size: 13px; font-weight: 600; color: var(--accent);
+    background: rgba(255,255,255,.1); border: 1px solid rgba(255,255,255,.18);
+  }
+
+  /* ── 다이얼 ─────────────────────── */
+  .dial { position: relative; width: 256px; height: 256px; margin: 18px auto 6px; }
+  .dial svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+  .dial .track { fill: none; stroke: rgba(255,255,255,.12); stroke-width: 6; }
+  .dial .ticks { fill: none; stroke: rgba(255,255,255,.35); stroke-width: 6; stroke-dasharray: 1.2 12.204; }
+  .dial #prog {
+    fill: none; stroke: var(--ring); stroke-width: 6; stroke-linecap: round;
+    transform: rotate(-90deg); transform-origin: 130px 130px;
+    filter: drop-shadow(0 0 6px var(--ring));
+  }
+  .dial #dot { fill: #fff; filter: drop-shadow(0 0 8px var(--ring)); }
+  .dial.breathe { animation: breathe 6s ease-in-out infinite; }
+  @keyframes breathe { 0%,100% { transform: scale(1); } 50% { transform: scale(1.025); } }
+  .time {
+    position: absolute; inset: 0; display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    font-variant-numeric: tabular-nums; text-shadow: 0 0 18px rgba(255,255,255,.35);
+  }
+  .time .hrs { font-size: 15px; color: var(--sub); height: 18px; }
+  .time .row1 { display: flex; align-items: baseline; }
+  .time .main { font-size: 54px; font-weight: 200; letter-spacing: 1px; line-height: 1; }
+  .time .cs { font-size: 24px; font-weight: 300; color: var(--sub); margin-left: 2px; }
+  .time .icon { font-size: 18px; margin-top: 14px; opacity: .9; min-height: 24px; transition: opacity .8s; }
+  .time .icon.cue { font-size: 13px; letter-spacing: 2px; color: var(--accent); }
+  .dial.flash #prog { animation: flash 1.2s ease-out; }
+  @keyframes flash { 0% { stroke-width: 14; } 100% { stroke-width: 6; } }
+  body.day .card { background-color: rgba(0,0,0,.16); background-image: linear-gradient(to bottom, rgba(0,0,0,0) 40%, rgba(0,0,0,.16)); }
+  @media (max-height: 800px) {
+    .stage { padding-top: 70px; }
+    .card { padding-top: 22px; }
+    .dial { width: 216px; height: 216px; margin-top: 10px; }
+    .time .main { font-size: 46px; }
+    .time .cs { font-size: 20px; }
+    .quote { min-height: 0; margin-bottom: 12px; }
+    .btn { width: 76px; height: 76px; }
+    .intent { margin-top: 8px; }
+  }
+  body.day .card header, body.day .quote, body.day .hint { text-shadow: 0 1px 3px rgba(0,0,0,.35); }
+  .intent {
+    width: 100%; margin-top: 14px; padding: 8px 4px; text-align: center;
+    font: inherit; font-size: 14px; color: var(--text);
+    background: transparent; border: none; border-bottom: 1px dashed rgba(255,255,255,.35); outline: none;
+  }
+  .intent::placeholder { color: rgba(255,255,255,.6); }
+  .intent:focus { border-bottom-color: var(--accent); }
+
+  .quote {
+    min-height: 44px; margin: 6px 6px 16px; font-size: 14px; line-height: 1.55;
+    color: var(--sub); transition: opacity .6s; word-break: keep-all;
+  }
+  .quote.fade { opacity: 0; }
+
+  /* ── 버튼 ───────────────────────── */
+  .controls { display: flex; justify-content: center; gap: 30px; margin-bottom: 18px; }
+  .btn {
+    position: relative; width: 84px; height: 84px; border-radius: 50%; border: none;
+    font: inherit; font-size: 16px; font-weight: 700; color: #fff; cursor: pointer;
+    text-shadow: 0 1px 2px rgba(0,0,0,.35);
+    box-shadow: inset 0 -6px 12px rgba(0,0,0,.25), 0 8px 18px rgba(0,0,0,.25);
+    transition: transform .08s, filter .2s, opacity .2s;
+  }
+  .btn.b1 { background: radial-gradient(circle at 35% 28%, var(--b1hi) 0%, var(--b1) 58%); }
+  .btn.b2 { background: radial-gradient(circle at 35% 28%, var(--b2hi) 0%, var(--b2) 58%); }
+  .btn:hover { filter: brightness(1.12); }
+  .btn:active { transform: scale(.94); }
+  .btn:disabled { opacity: .4; cursor: default; filter: none; transform: none; }
+  .btn:focus-visible { outline: 3px solid var(--accent); outline-offset: 4px; }
+  .btn.running { animation: pulse 2.4s ease-in-out infinite; }
+  @keyframes pulse {
+    0%,100% { box-shadow: inset 0 -6px 12px rgba(0,0,0,.25), 0 0 0 0 rgba(255,255,255,.35); }
+    50% { box-shadow: inset 0 -6px 12px rgba(0,0,0,.25), 0 0 0 12px rgba(255,255,255,0); }
+  }
+  /* 겨울: 오너먼트 모양 버튼 */
+  body.winter .btn::before {
+    content: ''; position: absolute; top: -8px; left: 50%; width: 18px; height: 11px;
+    transform: translateX(-50%); border-radius: 3px 3px 2px 2px;
+    background: linear-gradient(#f7dc86, #a8801f);
+  }
+  body.winter .btn::after {
+    content: ''; position: absolute; top: -16px; left: 50%; width: 10px; height: 10px;
+    transform: translateX(-50%); border: 2px solid #d9b44a; border-radius: 50%;
+  }
+  /* 봄: 꽃잎 버튼 */
+  body.spring .btn { border-radius: 50% 50% 50% 50% / 46% 46% 54% 54%; }
+  /* 여름: 물방울 반사광 */
+  body.summer .btn::before {
+    content: ''; position: absolute; top: 12px; left: 18px; width: 22px; height: 12px;
+    border-radius: 50%; background: rgba(255,255,255,.55); transform: rotate(-30deg);
+  }
+  /* 가을: 도토리 모자 */
+  body.autumn .btn::before {
+    content: ''; position: absolute; top: -6px; left: 50%; width: 50px; height: 16px;
+    transform: translateX(-50%); border-radius: 50% 50% 40% 40%;
+    background: repeating-linear-gradient(45deg, #6b4423 0 4px, #5a381c 4px 8px);
+  }
+
+  /* ── 랩 목록 ─────────────────────── */
+  .laps { list-style: none; text-align: left; max-height: 220px; overflow-y: auto; scrollbar-width: thin; }
+  .laps li {
+    display: flex; align-items: center; gap: 8px;
+    padding: 10px 8px; border-top: 1px solid rgba(255,255,255,.14);
+    font-variant-numeric: tabular-nums; font-size: 15px;
+    animation: lapIn .5s ease-out;
+  }
+  @keyframes lapIn { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+  .laps .ic { width: 22px; text-align: center; }
+  .laps .nm { flex: 1; }
+  .laps .tag { font-size: 11px; padding: 2px 7px; border-radius: 99px; background: rgba(255,255,255,.15); }
+  .laps .sp { min-width: 86px; text-align: right; }
+  .laps .tot { min-width: 78px; text-align: right; font-size: 12px; color: var(--sub); }
+  .laps li.best { color: var(--best); }
+  .laps li.worst { color: var(--worst); }
+  .hint { margin-top: 12px; font-size: 11px; color: var(--sub); opacity: .75; }
+
+  /* ── 상단 계절 칩 ───────────────── */
+  .seasons {
+    position: fixed; top: 14px; left: 14px; z-index: 5; display: flex; gap: 6px; flex-wrap: wrap;
+    max-width: calc(100vw - 90px);
+  }
+  .chip {
+    font: inherit; font-size: 13px; color: #fff; cursor: pointer;
+    padding: 7px 12px; border-radius: 99px; border: 1px solid rgba(255,255,255,.3);
+    background: rgba(0,0,0,.18); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+  }
+  .chip.on { background: rgba(255,255,255,.88); color: #223; border-color: transparent; }
+
+  /* ── 음악 패널 ───────────────────── */
+  .fab {
+    position: fixed; top: 12px; right: 14px; z-index: 6; width: 46px; height: 46px; border-radius: 50%;
+    border: 1px solid rgba(255,255,255,.35); background: rgba(0,0,0,.22); color: #fff; font-size: 20px;
+    cursor: pointer; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+  }
+  .fab.playing { animation: spin 6s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .panel {
+    position: fixed; top: 68px; right: 14px; z-index: 6; width: min(92vw, 330px);
+    max-height: calc(100vh - 90px); overflow-y: auto;
+    padding: 18px; border-radius: 20px; color: #fff;
+    background: rgba(15,20,35,.72); border: 1px solid rgba(255,255,255,.2);
+    backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+    box-shadow: 0 18px 50px rgba(0,0,0,.35);
+  }
+  .panel[hidden] { display: none; }
+  .panel h3 { font-size: 16px; margin-bottom: 12px; }
+  .panel h4 { font-size: 13px; margin: 16px 0 8px; color: var(--accent); }
+  .panel .row { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+  .panel input[type=range] { flex: 1; accent-color: var(--accent); }
+  .pill {
+    font: inherit; font-size: 13px; padding: 7px 12px; border-radius: 99px; cursor: pointer;
+    border: 1px solid rgba(255,255,255,.3); background: rgba(255,255,255,.12); color: #fff; white-space: nowrap;
+  }
+  .tog { display: flex; align-items: center; gap: 8px; font-size: 13px; padding: 5px 0; cursor: pointer; }
+  .tog input { accent-color: var(--accent); width: 16px; height: 16px; }
+  .tog small { color: rgba(255,255,255,.55); }
+  .songs { list-style: none; }
+  .songs a {
+    display: flex; align-items: center; gap: 10px; padding: 8px 10px; margin-bottom: 4px;
+    border-radius: 12px; color: #fff; text-decoration: none; background: rgba(255,255,255,.06);
+  }
+  .songs a:hover { background: rgba(255,255,255,.16); }
+  .songs .n { font-size: 12px; color: var(--accent); width: 14px; }
+  .songs .t { flex: 1; font-size: 14px; }
+  .songs .t span { display: block; font-size: 11px; color: rgba(255,255,255,.6); }
+  .songs .yt { font-size: 11px; padding: 2px 7px; border-radius: 6px; background: #e33; }
+  .file {
+    display: block; text-align: center; font-size: 13px; padding: 10px; border-radius: 12px; cursor: pointer;
+    border: 1px dashed rgba(255,255,255,.4);
+  }
+  .file input { display: none; }
+  .np { margin-top: 8px; font-size: 12px; display: flex; align-items: center; gap: 8px; }
+  .np:empty { display: none; }
+  .np b { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+  .note { margin-top: 14px; font-size: 11px; line-height: 1.5; color: rgba(255,255,255,.55); }
+
+  .toast {
+    position: fixed; left: 50%; bottom: 34px; transform: translateX(-50%); z-index: 7;
+    padding: 10px 18px; border-radius: 99px; font-size: 13px;
+    background: rgba(0,0,0,.5); color: #fff; backdrop-filter: blur(8px);
+    transition: opacity .8s; pointer-events: none; white-space: nowrap;
+  }
+  .toast.hide { opacity: 0; }
+
+  @media (max-width: 520px) {
+    .stage { padding-top: 104px; }
+    .dial { width: 232px; height: 232px; }
+    .time .main { font-size: 50px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .dial.breathe, .btn.running, .fab.playing { animation: none; }
+  }
+</style>
+</head>
+<body>
+<div class="photo" id="ph1" aria-hidden="true"></div>
+<div class="photo" id="ph2" aria-hidden="true"></div>
+<canvas id="scene" aria-hidden="true"></canvas>
+<div class="vignette"></div>
+<div class="credit" id="credit"></div>
+
+<nav class="seasons" aria-label="계절 선택">
+  <button class="chip" data-s="auto">자동</button>
+  <button class="chip" data-s="spring">🌸 봄</button>
+  <button class="chip" data-s="summer">🌊 여름</button>
+  <button class="chip" data-s="autumn">🍁 가을</button>
+  <button class="chip" data-s="winter">❄️ 겨울</button>
+  <button class="chip" id="nightBtn" title="낮/밤 전환">🌙</button>
+</nav>
+
+<button class="fab" id="fab" aria-label="음악 패널 열기">🎵</button>
+<aside class="panel" id="panel" hidden>
+  <h3><span id="pSeason">겨울</span>의 음악</h3>
+  <div class="row">
+    <button class="pill" id="soundBtn">🔈 소리 켜기</button>
+    <input type="range" id="vol" min="0" max="1" step="0.01" value="0.6" aria-label="볼륨">
+  </div>
+  <label class="tog"><input type="checkbox" id="musicChk" checked> 오르골 배경음 <small id="musicName"></small></label>
+  <label class="tog"><input type="checkbox" id="natureChk" checked> 자연의 소리 <small id="natureName"></small></label>
+
+  <h4>🎤 이 계절의 SM 플레이리스트</h4>
+  <ol class="songs" id="songs"></ol>
+
+  <h4>🎧 내 음원으로 듣기</h4>
+  <label class="file">가지고 있는 음원 파일 선택 (mp3 등)<input type="file" id="fileIn" accept="audio/*" multiple></label>
+  <div class="np" id="np"></div>
+  <audio id="player"></audio>
+  <p class="note">SM 음원은 저작권 때문에 이 페이지에 직접 넣을 수 없어서 YouTube로 연결해요. 곡을 누르면 오르골은 잠시 쉬고 자연의 소리만 남아요. 가진 음원 파일을 넣으면 오르골 대신 그 노래가 흘러요.</p>
+</aside>
+
+<div class="stage">
+  <main class="card">
+    <div class="cap" id="cap"></div>
+    <div class="deco d1" id="d1"></div>
+    <div class="deco d2" id="d2"></div>
+    <header>
+      <div class="date" id="date"></div>
+      <div class="special" id="special"></div>
+      <input class="intent" id="intent" maxlength="24" placeholder="✎ 이 시간은 무엇을 위한 시간인가요?" aria-label="이 시간의 의미">
+    </header>
+
+    <div class="dial breathe" id="dial">
+      <svg viewBox="0 0 260 260" aria-hidden="true">
+        <circle class="ticks" cx="130" cy="130" r="128"/>
+        <circle class="track" cx="130" cy="130" r="116"/>
+        <circle id="prog" cx="130" cy="130" r="116" stroke-dasharray="728.85" stroke-dashoffset="728.85"/>
+        <circle id="dot" cx="130" cy="14" r="5"/>
+      </svg>
+      <div class="time" role="timer" aria-live="off">
+        <div class="hrs" id="hrs"></div>
+        <div class="row1"><span class="main" id="main">00:00</span><span class="cs" id="cs">.00</span></div>
+        <div class="icon" id="tIcon"></div>
+      </div>
+    </div>
+
+    <p class="quote" id="quote"></p>
+
+    <div class="controls">
+      <button class="btn b2" id="lapBtn" disabled>랩</button>
+      <button class="btn b1" id="startBtn">시작</button>
+    </div>
+
+    <ul class="laps" id="laps"></ul>
+    <p class="hint">Space 시작/정지 · L 랩 · R 리셋</p>
+  </main>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+/* ════════════════ 계절 설정 ════════════════ */
+const yt = q => 'https://www.youtube.com/results?search_query=' + encodeURIComponent(q);
+const SEASONS = {
+  spring: {
+    label: '봄', icon: '🌸', lapIcon: '🌸', best: '🌷', worst: '🐢', d1: '🌸', d2: '🌿',
+    vars: { '--glass':'rgba(120,55,90,.24)', '--accent':'#ffe1ec', '--b1':'#d9527f', '--b1hi':'#ffa3c0',
+            '--b2':'#4f9466', '--b2hi':'#a0e3b2', '--ring':'#ffd0e0', '--best':'#c9ffd6', '--worst':'#ffe0a8' },
+    special: '🌸 벚꽃 흩날리는 계절',
+    music: '봄날 오르골', nature: '봄바람 · 새소리',
+    quotes: ['꽃은 서두르지 않아도 제때 피어요.', '천천히, 하지만 분명하게 나아가는 중이에요.',
+             '봄바람처럼 가볍게 시작해 봐요.', '오늘의 작은 시작을 응원해요.', '당신의 속도로 피어나면 돼요.'],
+    songs: [['Kissing You','소녀시대'],['누난 너무 예뻐 (Replay)','SHINee'],['행복 (Happiness)','Red Velvet'],
+            ['사계 (Four Seasons)','태연'],['Dreams Come True','aespa']]
+  },
+  summer: {
+    label: '여름', icon: '🌊', lapIcon: '🐚', best: '🌟', worst: '🐢', d1: '🐚', d2: '🍉',
+    vars: { '--glass':'rgba(8,60,100,.26)', '--accent':'#fff3b0', '--b1':'#f0643f', '--b1hi':'#ffb199',
+            '--b2':'#168f9e', '--b2hi':'#7ee6ee', '--ring':'#c8f6ff', '--best':'#d4ffb0', '--worst':'#ffd0c0' },
+    special: '🌊 파도 소리와 함께',
+    music: '바닷가 오르골', nature: '파도 소리',
+    quotes: ['파도처럼 밀려왔다가, 잠시 쉬어가도 괜찮아요.', '뜨거운 만큼 반짝이는 계절이에요.',
+             '잠깐 눈을 감고 파도 소리를 들어 봐요.', '지금 이 순간도 충분히 빛나요.', '시원한 바람이 곧 불어올 거예요.'],
+    songs: [['Hot Summer','f(x)'],['빨간 맛 (Red Flavor)','Red Velvet'],['Power Up','Red Velvet'],
+            ['Party','소녀시대'],['Hot Sauce','NCT DREAM']]
+  },
+  autumn: {
+    label: '가을', icon: '🍁', lapIcon: '🍂', best: '🍁', worst: '🐌', d1: '🍁', d2: '🌰',
+    vars: { '--glass':'rgba(75,32,12,.28)', '--accent':'#ffd59a', '--b1':'#b5471b', '--b1hi':'#f39150',
+            '--b2':'#7a5a2a', '--b2hi':'#d4aa66', '--ring':'#ffcf8a', '--best':'#fff0a0', '--worst':'#ffb39a' },
+    special: '🍁 단풍 물드는 계절',
+    music: '노을 오르골', nature: '갈바람 · 풀벌레',
+    quotes: ['잘 익어가는 중이에요. 조급해하지 않아도 돼요.', '떨어지는 잎마저 아름다운 계절이에요.',
+             '깊어지는 하루, 오늘도 고생 많았어요.', '노을처럼 천천히 물들어 가요.', '바스락, 잠깐 쉬어가요.'],
+    songs: [['11:11','태연'],['I (feat. 버벌진트)','태연'],['4 Walls','f(x)'],
+            ['Love Shot','EXO'],['너의 이름을 (Your Name)','태연']]
+  },
+  winter: {
+    label: '겨울', icon: '❄️', lapIcon: '❄️', best: '🎄', worst: '⛄', d1: '🎁', d2: '⛄',
+    vars: { '--glass':'rgba(18,32,58,.32)', '--accent':'#ffd88a', '--b1':'#b3261e', '--b1hi':'#ff6b5b',
+            '--b2':'#14613f', '--b2hi':'#4fbf86', '--ring':'#ffe3a3', '--best':'#9ff0c0', '--worst':'#ffb3ab' },
+    special: '',
+    music: '고요한 밤 오르골', nature: '눈바람 · 벽난로',
+    quotes: ['눈은 소리 없이 쌓여요. 당신의 하루도 그렇게 쌓이고 있어요.', '차가운 공기 속에서도 마음만은 따뜻하게.',
+             '오늘의 속도로 충분해요.', '따뜻한 차 한 잔 하듯, 잠깐 쉬어가요.', '반짝이는 건 트리만이 아니에요. 지금의 당신도요.'],
+    songs: [['Miracles in December','EXO'],['첫 눈 (The First Snow)','EXO'],['This Christmas','태연'],
+            ['메리크리 (Merry-Chri)','BoA'],['Candy','NCT DREAM']]
+  }
+};
+const LAP_CHEERS = ['좋아요, 그 페이스 그대로!', '숨 한 번 고르고 가요.', '멋지게 해내고 있어요.', '한 걸음 더, 잘하고 있어요.'];
+
+const $ = s => document.querySelector(s);
+const seasonOf = m => m >= 3 && m <= 5 ? 'spring' : m >= 6 && m <= 8 ? 'summer' : m >= 9 && m <= 11 ? 'autumn' : 'winter';
+const nightOf = () => { const h = new Date().getHours(); return h >= 18 || h < 6; };
+let seasonKey = seasonOf(new Date().getMonth() + 1), seasonMode = 'auto';
+let night = nightOf(), nightManual = false;
+const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* ════════════════ 배경 장면 (canvas) ════════════════ */
+const cv = $('#scene'), ctx = cv.getContext('2d');
+const bg = document.createElement('canvas'), g = bg.getContext('2d');
+let W = 0, H = 0, DPR = 1, parts = [], ex = {}, T = 0, lastTs = 0;
+let wind = 0, mouseVX = 0, lastMX = null;
+
+function rng(seed) { return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed);
+  t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+
+const sprites = {};
+function glow(col) {
+  if (sprites[col]) return sprites[col];
+  const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d');
+  const gr = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+  gr.addColorStop(0, '#fff'); gr.addColorStop(.18, col); gr.addColorStop(1, 'rgba(0,0,0,0)');
+  x.fillStyle = gr; x.fillRect(0, 0, 64, 64); return sprites[col] = c;
+}
+
+function sky(cols) { const gr = g.createLinearGradient(0, 0, 0, H); cols.forEach((c, i) => gr.addColorStop(i / (cols.length - 1), c)); g.fillStyle = gr; g.fillRect(0, 0, W, H); }
+function glowCircle(x, y, r, a, b) { const gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, a); gr.addColorStop(1, b); g.fillStyle = gr; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); }
+function moon(x, y, r, col = '#fdf6e3') {
+  glowCircle(x, y, r * 5, 'rgba(255,250,230,.22)', 'rgba(255,250,230,0)');
+  g.fillStyle = col; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
+  g.fillStyle = 'rgba(180,170,150,.22)';
+  [[-.3, -.2, .22], [.25, .15, .16], [-.05, .35, .12]].forEach(([a, b, c]) => { g.beginPath(); g.arc(x + a * r, y + b * r, c * r, 0, 7); g.fill(); });
+}
+function sun(x, y, r, rgb) {
+  glowCircle(x, y, r * 6, `rgba(${rgb},.35)`, `rgba(${rgb},0)`);
+  glowCircle(x, y, r * 1.8, `rgba(${rgb},.8)`, `rgba(${rgb},0)`);
+  g.fillStyle = `rgb(${rgb})`; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
+}
+function staticStars(r, n, maxY) { for (let i = 0; i < n; i++) { g.fillStyle = `rgba(255,255,255,${.25 + r() * .6})`; const s = r() < .1 ? 2 : 1.2; g.fillRect(r() * W, r() * maxY, s, s); } }
+const hillY = (x, b, a, f, p) => b + Math.sin(x * f + p) * a + Math.sin(x * f * 2.7 + p * 1.3) * a * .35;
+function hills(b, a, f, p, col) { g.fillStyle = col; g.beginPath(); g.moveTo(0, H); for (let x = 0; x <= W + 8; x += 8) g.lineTo(x, hillY(x, b, a, f, p)); g.lineTo(W, H); g.closePath(); g.fill(); }
+function mountains(b, a, col, cap, r) {
+  const step = W / (5 + Math.floor(r() * 3)), p = new Path2D();
+  p.moveTo(0, H); p.lineTo(0, b - r() * a * .4); let x = 0;
+  while (x < W + step) { x += step * .5; p.lineTo(x, b - a * (.55 + r() * .45)); x += step * .5; p.lineTo(x, b - a * r() * .3); }
+  p.lineTo(W + step, H); p.closePath(); g.fillStyle = col; g.fill(p);
+  if (cap) { g.save(); g.clip(p); g.fillStyle = cap; g.beginPath(); g.moveTo(0, 0); g.lineTo(W, 0);
+    for (let xx = W; xx >= -14; xx -= 14) g.lineTo(xx, b - a * .6 + r() * 12); g.closePath(); g.fill(); g.restore(); }
+}
+function pine(x, y, h, col, snow) {
+  const w = h * .5; g.fillStyle = col; g.fillRect(x - h * .03, y - h * .14, h * .06, h * .14);
+  for (let i = 0; i < 3; i++) {
+    const ty = y - h + i * h * .27, tw = w * (.55 + i * .25);
+    g.fillStyle = col; g.beginPath(); g.moveTo(x, ty); g.lineTo(x + tw / 2, ty + h * .42); g.lineTo(x - tw / 2, ty + h * .42); g.closePath(); g.fill();
+    if (snow) { g.fillStyle = snow; g.beginPath(); g.moveTo(x, ty); g.lineTo(x + tw * .16, ty + h * .13); g.lineTo(x - tw * .16, ty + h * .13); g.closePath(); g.fill(); }
+  }
+}
+function nightVeil() { if (!night) return; const gr = g.createLinearGradient(0, H * .4, 0, H); gr.addColorStop(0, 'rgba(10,10,45,.25)'); gr.addColorStop(1, 'rgba(5,5,30,.5)'); g.fillStyle = gr; g.fillRect(0, H * .4, W, H * .6); }
+
+/* 겨울 */
+function cabin() {
+  const cw = Math.max(70, Math.min(130, W * .11)), ch = cw * .62, cx = W * (W < 640 ? .8 : .84), gy = H * .795;
+  const roofTop = gy - ch - cw * .42, chx = cx + cw * .2;
+  g.fillStyle = night ? '#4a2c22' : '#7d4a3a'; g.fillRect(chx, roofTop + cw * .06, cw * .11, cw * .32);
+  g.fillStyle = '#fff'; g.fillRect(chx - 2, roofTop + cw * .04, cw * .11 + 4, 5);
+  g.fillStyle = night ? '#3a2418' : '#6e4630'; g.fillRect(cx - cw / 2, gy - ch, cw, ch);
+  g.strokeStyle = 'rgba(0,0,0,.2)'; g.lineWidth = 1;
+  for (let y = gy - ch + 6; y < gy; y += 7) { g.beginPath(); g.moveTo(cx - cw / 2, y); g.lineTo(cx + cw / 2, y); g.stroke(); }
+  g.fillStyle = night ? '#2a1810' : '#4b2c1d'; g.beginPath(); g.moveTo(cx - cw / 2 - 10, gy - ch + 2); g.lineTo(cx, roofTop); g.lineTo(cx + cw / 2 + 10, gy - ch + 2); g.closePath(); g.fill();
+  g.fillStyle = night ? '#e3eaf5' : '#fff'; g.beginPath();
+  g.moveTo(cx - cw / 2 - 15, gy - ch + 4); g.lineTo(cx, roofTop - 7); g.lineTo(cx + cw / 2 + 15, gy - ch + 4);
+  g.quadraticCurveTo(cx + cw / 2 + 6, gy - ch - 3, cx + cw / 2 - 2, gy - ch - 2); g.lineTo(cx, roofTop + 7); g.lineTo(cx - cw / 2 + 2, gy - ch - 2);
+  g.quadraticCurveTo(cx - cw / 2 - 6, gy - ch - 3, cx - cw / 2 - 15, gy - ch + 4); g.fill();
+  const ww = cw * .24, wh = ch * .34, wx = cx - cw * .3, wy = gy - ch * .72;
+  g.fillStyle = '#ffc861'; g.fillRect(wx, wy, ww, wh);
+  g.strokeStyle = '#3b2416'; g.lineWidth = 2; g.strokeRect(wx, wy, ww, wh);
+  g.beginPath(); g.moveTo(wx + ww / 2, wy); g.lineTo(wx + ww / 2, wy + wh); g.moveTo(wx, wy + wh / 2); g.lineTo(wx + ww, wy + wh / 2); g.stroke();
+  g.fillStyle = '#fff'; g.fillRect(wx - 3, wy + wh, ww + 6, 4);
+  g.fillStyle = '#3b2416'; g.fillRect(cx + cw * .1, gy - ch * .58, cw * .2, ch * .58);
+  g.fillStyle = '#e8c06a'; g.beginPath(); g.arc(cx + cw * .26, gy - ch * .28, 2, 0, 7); g.fill();
+  // 문 위 리스
+  g.strokeStyle = '#1f6b3a'; g.lineWidth = 4; g.beginPath(); g.arc(cx + cw * .2, gy - ch * .72, cw * .06, 0, 7); g.stroke();
+  g.fillStyle = '#d33'; g.beginPath(); g.arc(cx + cw * .2, gy - ch * .66, 2.5, 0, 7); g.fill();
+  ex.win = { x: wx + ww / 2, y: wy + wh / 2, w: ww, h: wh, rx: wx, ry: wy };
+  ex.chim = { x: chx + cw * .055, y: roofTop + cw * .04 };
+  ex.smoke = [];
+}
+function xmasTree(r) {
+  const th = Math.min(H * .38, 300), tx = W < 640 ? W * .17 : W * .13, base = H * .9, top = base - th;
+  g.fillStyle = '#4a2e1c'; g.fillRect(tx - th * .045, base - th * .1, th * .09, th * .1);
+  ex.lights = [];
+  for (let i = 0; i < 4; i++) {
+    const yT = top + th * .19 * i, yB = top + th * (.32 + .19 * i), hw = th * .31 * (.42 + .19 * i);
+    const gr = g.createLinearGradient(tx - hw, 0, tx + hw, 0);
+    gr.addColorStop(0, night ? '#0b3a22' : '#1d5e36'); gr.addColorStop(.55, night ? '#155a34' : '#2f8a4f'); gr.addColorStop(1, night ? '#08301b' : '#174d2c');
+    g.fillStyle = gr; g.beginPath(); g.moveTo(tx, yT); g.lineTo(tx + hw, yB); g.quadraticCurveTo(tx, yB + th * .06, tx - hw, yB); g.closePath(); g.fill();
+    // 눈 쌓인 가장자리
+    g.fillStyle = night ? 'rgba(225,235,248,.9)' : 'rgba(255,255,255,.95)'; g.beginPath(); g.moveTo(tx - hw, yB);
+    for (let k = 0; k <= 10; k++) { const t = k / 10, x = tx - hw + 2 * hw * t, y = yB + Math.sin(t * Math.PI) * th * .03; g.lineTo(x, y - 3 - (k % 2) * 3); }
+    g.lineTo(tx + hw, yB); g.quadraticCurveTo(tx, yB + th * .06, tx - hw, yB); g.fill();
+    for (let k = 0; k < 11; k++) {
+      const v = .3 + r() * .65, y = yT + (yB - yT) * v, w = hw * v * .85;
+      ex.lights.push({ x: tx + (r() * 2 - 1) * w, y, c: ['#ff4d4d', '#ffd166', '#6ec6ff', '#ff8fd1', '#fff1c9', '#7dff9e'][r() * 6 | 0], ph: r() * 6.3, sp: 1.2 + r() * 2.2 });
+    }
+    for (let k = 0; k < 3; k++) {
+      const v = .55 + r() * .4, w = hw * v * .8, ox = tx + (r() * 2 - 1) * w, oy = yT + (yB - yT) * v, or = th * .022;
+      g.fillStyle = ['#c62828', '#d4a017', '#1e5fa8'][k]; g.beginPath(); g.arc(ox, oy, or, 0, 7); g.fill();
+      g.fillStyle = 'rgba(255,255,255,.6)'; g.beginPath(); g.arc(ox - or * .35, oy - or * .35, or * .3, 0, 7); g.fill();
+    }
+  }
+  ex.star = { x: tx, y: top - 4, s: th * .065 };
+  // 선물 상자
+  [[-.28, .1, '#c62828', '#ffd166'], [.2, .085, '#1e5fa8', '#fff'], [.42, .065, '#d4a017', '#c62828']].forEach(([dx, s, c, rb]) => {
+    const bs = th * s, bx = tx + dx * th - bs / 2, by = base - bs + 2;
+    g.fillStyle = c; g.fillRect(bx, by, bs, bs); g.fillStyle = rb; g.fillRect(bx + bs * .42, by, bs * .16, bs); g.fillRect(bx, by + bs * .4, bs, bs * .16);
+    g.beginPath(); g.ellipse(bx + bs * .38, by - 3, bs * .14, bs * .08, -.5, 0, 7); g.ellipse(bx + bs * .62, by - 3, bs * .14, bs * .08, .5, 0, 7); g.fill();
+  });
+}
+function sWinter(r) {
+  sky(night ? ['#050d24', '#112449', '#2a4172'] : ['#7f9cc2', '#bccde2', '#e9eff6']);
+  if (night) { staticStars(r, 170, H * .5); moon(W * .7, H * .14, Math.min(W, H) * .035); } else sun(W * .7, H * .17, Math.min(W, H) * .04, '255,248,232');
+  mountains(H * .56, H * .26, night ? '#26375d' : '#97aecb', night ? '#c4d2ea' : '#f4f8fc', r);
+  mountains(H * .64, H * .18, night ? '#1b2a4a' : '#7d96b7', night ? '#aebfda' : '#e8eef6', r);
+  const pc = night ? '#0e2032' : '#2c5652', ps = night ? '#cfdaea' : '#fff';
+  for (let x = -10; x < W + 20; x += 12 + r() * 26) pine(x, H * .745 + r() * 8, 28 + r() * 52, pc, ps);
+  hills(H * .765, 10, .004, 1, night ? '#b7c6de' : '#edf2f9');
+  cabin();
+  hills(H * .845, 12, .0055, 2.2, night ? '#cdd9eb' : '#fff');
+  xmasTree(r);
+}
+/* 봄 */
+function branch(x, y, len, ang, d, r, out) {
+  const x2 = x + Math.cos(ang) * len, y2 = y + Math.sin(ang) * len;
+  g.strokeStyle = night ? '#2d1f2c' : '#5a3b3b'; g.lineWidth = Math.max(1, d * 1.9); g.lineCap = 'round';
+  g.beginPath(); g.moveTo(x, y); g.lineTo(x2, y2); g.stroke();
+  if (d <= 2) out.push([x2, y2]);
+  if (d > 0) { const n = 2 + (r() < .35 ? 1 : 0); for (let i = 0; i < n; i++) branch(x2, y2, len * (.7 + r() * .1), ang + (r() - .5) * 1.15, d - 1, r, out); }
+}
+function cherry(x, y, len, r) {
+  const bl = []; branch(x, y, len, -Math.PI / 2 + (r() - .5) * .25, 7, r, bl);
+  const cols = night ? ['#d9a1c4', '#c789b4', '#ecc3da'] : ['#ffc4d6', '#ffb0c8', '#ffe0ea', '#ff9fbd'];
+  bl.forEach(([bx, by]) => { for (let k = 0; k < 6; k++) { g.globalAlpha = .85; g.fillStyle = cols[r() * cols.length | 0];
+    g.beginPath(); g.arc(bx + (r() - .5) * 26, by + (r() - .5) * 22, 3 + r() * 5, 0, 7); g.fill(); } });
+  g.globalAlpha = 1;
+}
+function sSpring(r) {
+  sky(night ? ['#1b1736', '#3d2f5c', '#7a5a86'] : ['#ffcadb', '#ffe4ea', '#fff5e8']);
+  if (night) { staticStars(r, 120, H * .45); moon(W * .3, H * .16, Math.min(W, H) * .03); } else sun(W * .3, H * .2, Math.min(W, H) * .045, '255,236,205');
+  hills(H * .6, 18, .003, .5, night ? '#4a4f72' : '#d3e9c9');
+  for (let i = 0; i < 26; i++) { const x = r() * W, y = hillY(x, H * .6, 18, .003, .5); g.fillStyle = night ? 'rgba(220,170,210,.6)' : 'rgba(255,190,210,.85)';
+    g.beginPath(); g.arc(x, y - 4, 6 + r() * 8, 0, 7); g.fill(); }
+  hills(H * .7, 16, .004, 2, night ? '#3c5560' : '#acd9a2');
+  hills(H * .82, 14, .005, 4, night ? '#2f4a45' : '#88c680');
+  for (let i = 0; i < 220; i++) { g.fillStyle = ['#fff', '#ffe066', '#ff9ec4', '#c9a3ff'][r() * 4 | 0]; g.beginPath(); g.arc(r() * W, H * .84 + r() * H * .16, 1.4 + r() * 2, 0, 7); g.fill(); }
+  cherry(W * (W < 640 ? .88 : .84), H * .97, Math.min(H * .17, 150), r);
+  cherry(W * .07, H * .99, Math.min(H * .13, 110), r);
+  nightVeil();
+}
+/* 여름 */
+function cloud(x, y, s) { g.fillStyle = 'rgba(255,255,255,.88)';
+  [[0, 0, 1], [.85, .12, .75], [-.85, .15, .7], [.4, -.38, .78], [-.38, -.3, .68]].forEach(([a, b, c]) => { g.beginPath(); g.arc(x + a * s, y + b * s, c * s, 0, 7); g.fill(); }); }
+function sSummer(r) {
+  const hy = H * .58, sy = H * .84; Object.assign(ex, { hy, sy, sunX: W * .72, glit: [] });
+  sky(night ? ['#04102a', '#0e2853', '#24477a'] : ['#2f97dc', '#79c6f0', '#d2f0fc']);
+  if (night) { staticStars(r, 170, H * .5); moon(W * .72, H * .2, Math.min(W, H) * .035); }
+  else { sun(W * .72, H * .22, Math.min(W, H) * .045, '255,246,205'); for (let i = 0; i < 5; i++) cloud(r() * W, H * (.08 + r() * .3), 18 + r() * 26); }
+  g.fillStyle = night ? '#0a1d38' : '#4f9a86'; g.beginPath(); g.moveTo(W * .02, hy); g.quadraticCurveTo(W * .12, hy - H * .07, W * .27, hy); g.fill();
+  const sg = g.createLinearGradient(0, hy, 0, sy);
+  sg.addColorStop(0, night ? '#16345e' : '#2477b8'); sg.addColorStop(1, night ? '#0a1f40' : '#3cc3c6');
+  g.fillStyle = sg; g.fillRect(0, hy, W, sy - hy + 20);
+  hills(sy, 6, .006, 1, night ? '#3a3850' : '#f1dbab');
+  hills(H * .93, 5, .008, 3, night ? '#44425c' : '#f7e7c2');
+  for (let i = 0; i < 6; i++) { const x = r() * W, y = H * (.88 + r() * .1); g.font = `${12 + r() * 8}px serif`; g.globalAlpha = night ? .5 : .9; g.fillText(['🐚', '⭐', '🐚'][r() * 3 | 0], x, y); }
+  g.globalAlpha = 1;
+  for (let i = 0; i < 220; i++) ex.glit.push({ u: r() * 2 - 1, v: r(), ph: r() * 6.3 });
+}
+/* 가을 */
+function maple(x, y, s, r) {
+  g.strokeStyle = night ? '#2a1610' : '#5b3518'; g.lineWidth = s * .12; g.beginPath(); g.moveTo(x, y); g.lineTo(x, y - s * 1.1); g.stroke();
+  const cols = ['#d9472b', '#f08a24', '#f4b942', '#b8321f', '#e86a1f'];
+  for (let i = 0; i < 16; i++) { g.fillStyle = cols[r() * 5 | 0]; g.globalAlpha = .92; g.beginPath(); g.arc(x + (r() - .5) * s * 1.3, y - s * 1.2 + (r() - .5) * s * .9, s * (.22 + r() * .22), 0, 7); g.fill(); }
+  g.globalAlpha = 1;
+}
+function sAutumn(r) {
+  sky(night ? ['#130b25', '#391d3d', '#6e3442'] : ['#f2924f', '#f8c58d', '#fde7c6']);
+  if (night) { staticStars(r, 130, H * .45); moon(W * .3, H * .2, Math.min(W, H) * .045, '#ffdca8'); } else sun(W * .3, H * .42, Math.min(W, H) * .06, '255,196,120');
+  hills(H * .58, 20, .0025, .3, night ? '#3a2140' : '#e0a06c');
+  for (let x = 10; x < W; x += 30 + r() * 50) maple(x, hillY(x, H * .58, 20, .0025, .3) + 6, 10 + r() * 8, r);
+  hills(H * .68, 18, .0035, 1.6, night ? '#2e1a2c' : '#c97a3f');
+  for (let x = 20; x < W; x += 60 + r() * 90) maple(x, hillY(x, H * .68, 18, .0035, 1.6) + 6, 22 + r() * 14, r);
+  hills(H * .8, 14, .0045, 3, night ? '#24121c' : '#9a5428');
+  hills(H * .9, 10, .006, 4.2, night ? '#1c0e16' : '#7a3f1c');
+  for (let i = 0; i < 160; i++) { g.fillStyle = ['#d9472b', '#f08a24', '#f4b942'][r() * 3 | 0]; g.globalAlpha = .7;
+    g.beginPath(); g.ellipse(r() * W, H * .86 + r() * H * .14, 3 + r() * 3, 1.5 + r() * 1.5, r() * 3, 0, 7); g.fill(); }
+  g.globalAlpha = 1; nightVeil();
+}
+
+/* 사실적인 입자용 스프라이트 (가까운 건 흐릿하게 = 피사계 심도) */
+function sprite(size, draw, blur = 0) {
+  const c = document.createElement('canvas'); c.width = c.height = size; const x = c.getContext('2d');
+  if (blur) x.filter = `blur(${blur}px)`; draw(x, size); return c;
+}
+function petalDraw(x, s) {
+  x.translate(s / 2, s / 2); const r = s * .3;
+  const gr = x.createLinearGradient(0, r, 0, -r); gr.addColorStop(0, '#f28fb0'); gr.addColorStop(.45, '#ffc6d8'); gr.addColorStop(1, '#fff1f5');
+  x.fillStyle = gr; x.beginPath(); x.moveTo(0, r);
+  x.bezierCurveTo(r * .95, r * .45, r * .85, -r * .65, r * .2, -r); x.lineTo(0, -r * .78); x.lineTo(-r * .2, -r);
+  x.bezierCurveTo(-r * .85, -r * .65, -r * .95, r * .45, 0, r); x.fill();
+  x.strokeStyle = 'rgba(225,110,150,.35)'; x.lineWidth = s * .012;
+  [[0, -.6], [.35, -.5], [-.35, -.5]].forEach(([a, b]) => { x.beginPath(); x.moveTo(0, r * .9); x.quadraticCurveTo(a * r * .5, 0, a * r, b * r); x.stroke(); });
+}
+const MAPLE = [[0, -1], [.13, -.6], [.42, -.8], [.36, -.38], [.9, -.44], [.64, -.08], [.8, .2], [.36, .12], [.32, .42], [.06, .22]];
+const leafDraw = ([c1, c2]) => (x, s) => {
+  x.translate(s / 2, s / 2); const r = s * .36;
+  const gr = x.createRadialGradient(0, r * .1, 0, 0, 0, r); gr.addColorStop(0, c1); gr.addColorStop(1, c2);
+  x.fillStyle = gr; x.beginPath();
+  MAPLE.forEach(([a, b], i) => i ? x.lineTo(a * r, b * r) : x.moveTo(a * r, b * r));
+  [...MAPLE].reverse().forEach(([a, b]) => x.lineTo(-a * r, b * r)); x.closePath(); x.fill();
+  x.strokeStyle = 'rgba(110,35,10,.45)'; x.lineWidth = s * .014;
+  [[0, -1], [.9, -.44], [-.9, -.44], [.8, .2], [-.8, .2], [0, .75]].forEach(([a, b]) => { x.beginPath(); x.moveTo(0, .22 * r); x.lineTo(a * r * .92, b * r * .92); x.stroke(); });
+};
+const softDot = (x, s) => { const gr = x.createRadialGradient(s / 2, s / 2, 0, s / 2, s / 2, s / 2);
+  gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(.38, 'rgba(255,255,255,.85)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = gr; x.fillRect(0, 0, s, s); };
+const bokehDraw = col => (x, s) => { const gr = x.createRadialGradient(s / 2, s / 2, 0, s / 2, s / 2, s / 2);
+  gr.addColorStop(0, col + '55'); gr.addColorStop(.82, col + '66'); gr.addColorStop(.93, col + '99'); gr.addColorStop(1, col + '00'); x.fillStyle = gr; x.fillRect(0, 0, s, s); };
+const LEAF_COLS = [['#ffb43a', '#e0601a'], ['#ff6a3a', '#b8241a'], ['#ffd84a', '#df961a'], ['#d9842e', '#87461a']];
+const SPR = {
+  snow: sprite(64, softDot),
+  petal: [sprite(96, petalDraw), sprite(96, petalDraw, 5)],
+  leaf: LEAF_COLS.map(c => [sprite(96, leafDraw(c)), sprite(96, leafDraw(c), 5)]),
+  bokeh: {}
+};
+const ORB_COLS = { winter: ['#ffcf7a', '#ff6b4a', '#ffe9b0', '#7fe0a0'], spring: ['#ffb6d0', '#ffd9a0', '#fff0f5'],
+                   summer: ['#fff4c8', '#c8f2ff', '#ffe2a8'], autumn: ['#ffb060', '#ffd28a', '#ff8a50'] };
+const bokeh = c => SPR.bokeh[c] || (SPR.bokeh[c] = sprite(128, bokehDraw(c)));
+
+/* 파티클 */
+let orbs = [];
+function initParts() {
+  const area = W * H, k = reduced ? .35 : 1, R = Math.random; parts = [];
+  const n = Math.round(k * ({ winter: Math.min(380, area / 4200), spring: Math.min(70, area / 16000), summer: night ? 45 : 26, autumn: Math.min(46, area / 24000) })[seasonKey]);
+  for (let i = 0; i < n; i++) {
+    const z = R(), near = z > .9;
+    parts.push({ x: R() * W, y: R() * H, z, near, ph: R() * 6.3, rot: R() * 6.3, rs: (R() - .5) * .05, fs: 1 + R() * 2,
+      s: seasonKey === 'winter' ? (z < .65 ? 3 + z * 3 : z < .94 ? 7 + z * 5 : 20 + R() * 20)
+       : seasonKey === 'spring' ? (near ? 34 + R() * 16 : 12 + z * 14)
+       : seasonKey === 'autumn' ? (near ? 52 + R() * 20 : 20 + z * 20) : 2 + z * 3,
+      li: R() * LEAF_COLS.length | 0 });
+  }
+  const oc = ORB_COLS[seasonKey]; orbs = [];
+  for (let i = 0; i < (reduced ? 5 : 12); i++) orbs.push({ x: R() * W, y: R() * H, s: 28 + R() * 60, c: oc[R() * oc.length | 0], ph: R() * 6.3, v: .05 + R() * .12 });
+}
+function drawOrbs(dt) {
+  if (!(night || seasonKey === 'summer')) return;
+  const f = dt * 60; ctx.globalCompositeOperation = 'screen';
+  for (const o of orbs) { o.y -= o.v * f; o.x += (wind * .15 + Math.sin(T * .2 + o.ph) * .1) * f; if (o.y < -o.s) { o.y = H + o.s; o.x = Math.random() * W; }
+    ctx.globalAlpha = (.22 + .14 * Math.sin(T * .5 + o.ph)) * (night ? 1 : .55); ctx.drawImage(bokeh(o.c), o.x - o.s / 2, o.y - o.s / 2, o.s, o.s); }
+  ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+}
+function drawParts(dt) {
+  const f = dt * 60;
+  for (const p of parts) {
+    if (seasonKey === 'winter') {
+      p.y += (.35 + p.z * 1.7) * f; p.x += (wind * (.3 + p.z) * .8 + Math.sin(T * 1.1 + p.ph) * .35 * (.4 + p.z)) * f;
+      ctx.globalAlpha = p.z < .7 ? .55 + p.z * .4 : p.z < .95 ? .9 : .32;
+      ctx.drawImage(SPR.snow, p.x - p.s / 2, p.y - p.s / 2, p.s, p.s);
+    } else if (seasonKey === 'spring' || seasonKey === 'autumn') {
+      const sp = seasonKey === 'spring' ? .5 : .8;
+      p.y += (sp + p.z * 1.1) * f; p.x += (wind * (.6 + p.z) + Math.sin(T * .9 + p.ph) * .9) * f; p.rot += p.rs * f;
+      const img = seasonKey === 'spring' ? SPR.petal[p.near ? 1 : 0] : SPR.leaf[p.li][p.near ? 1 : 0];
+      ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot); ctx.scale(1, .25 + Math.abs(Math.cos(T * p.fs * .7 + p.ph)) * .75);
+      ctx.globalAlpha = p.near ? .8 : .95; ctx.drawImage(img, -p.s / 2, -p.s / 2, p.s, p.s);
+      ctx.restore();
+    } else { // 여름: 낮엔 빛 방울, 밤엔 반딧불
+      if (night) {
+        p.x += (Math.sin(T * .5 + p.ph) * .5 + wind * .2) * f; p.y += Math.cos(T * .4 + p.ph * 1.3) * .35 * f;
+        if (p.y < H * .5) p.y = H * .5 + 2;
+        const a = Math.max(0, Math.sin(T * p.fs + p.ph)); ctx.globalAlpha = a * .9; const sz = 18 + p.z * 14;
+        ctx.drawImage(glow('#d8ff7a'), p.x - sz / 2, p.y - sz / 2, sz, sz);
+      } else {
+        p.y -= (.15 + p.z * .3) * f; p.x += (wind * .3 + Math.sin(T * .6 + p.ph) * .25) * f;
+        ctx.globalAlpha = .18 + .15 * Math.sin(T * 2 + p.ph); ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(p.x, p.y, p.s, 0, 7); ctx.fill();
+      }
+    }
+    if (p.y > H + 20) { p.y = -20; p.x = Math.random() * W; }
+    if (p.y < -30) { p.y = H + 10; p.x = Math.random() * W; }
+    if (p.x > W + 30) p.x = -20; else if (p.x < -30) p.x = W + 20;
+  }
+  ctx.globalAlpha = 1;
+}
+
+/* 움직이는 장식 */
+function twinkle(n, maxY) { const r = rng(7); for (let i = 0; i < n; i++) { const x = r() * W, y = r() * maxY, a = Math.max(0, Math.sin(T * (1 + r() * 2) + r() * 9));
+  ctx.globalAlpha = a * .9; ctx.drawImage(glow('#cfe3ff'), x - 6, y - 6, 12, 12); } ctx.globalAlpha = 1; }
+function rays(x, y, len, rgb, alpha) { ctx.save(); ctx.translate(x, y); ctx.rotate(T * .03);
+  for (let i = 0; i < 14; i++) { ctx.rotate(Math.PI * 2 / 14); ctx.fillStyle = `rgba(${rgb},${alpha * (.6 + .4 * Math.sin(T * .7 + i))})`;
+    ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(len, -len * .05); ctx.lineTo(len, len * .05); ctx.fill(); } ctx.restore(); }
+function stringLights() {
+  const span = Math.max(200, W / Math.ceil(W / 280)); let i = 0;
+  ctx.strokeStyle = 'rgba(25,35,30,.85)'; ctx.lineWidth = 1.5;
+  for (let x0 = 0; x0 < W; x0 += span) {
+    ctx.beginPath(); for (let t = 0; t <= 1.001; t += .05) { const x = x0 + span * t, y = 6 + 38 * 4 * t * (1 - t); t ? ctx.lineTo(x, y) : ctx.moveTo(x, y); } ctx.stroke();
+    for (let t = .08; t < .95; t += .12) { const x = x0 + span * t, y = 6 + 38 * 4 * t * (1 - t) + 6, c = ['#ff4d4d', '#ffd166', '#6ec6ff', '#7dff9e', '#ff8fd1'][i % 5];
+      const a = .35 + .65 * (.5 + .5 * Math.sin(T * 2.2 - i * .7)); i++;
+      ctx.globalAlpha = a * (night ? 1 : .6); ctx.drawImage(glow(c), x - 14, y - 14, 28, 28);
+      ctx.globalAlpha = 1; ctx.fillStyle = c; ctx.beginPath(); ctx.ellipse(x, y, 3, 5, 0, 0, 7); ctx.fill(); }
+  }
+  ctx.globalAlpha = 1;
+}
+const DYN = {
+  winter() {
+    if (night) twinkle(40, H * .35);
+    const w = ex.win; const a = .55 + .08 * Math.sin(T * 7) + .06 * Math.sin(T * 13.3);
+    const gr = ctx.createRadialGradient(w.x, w.y, 0, w.x, w.y, w.w * 3); gr.addColorStop(0, `rgba(255,190,90,${a * .55})`); gr.addColorStop(1, 'rgba(255,190,90,0)');
+    ctx.fillStyle = gr; ctx.fillRect(w.x - w.w * 3, w.y - w.w * 3, w.w * 6, w.w * 6);
+    ctx.fillStyle = `rgba(255,${200 + 30 * Math.sin(T * 9) | 0},110,${.85 + .15 * Math.sin(T * 11)})`; ctx.fillRect(w.rx + 1, w.ry + 1, w.w / 2 - 2, w.h / 2 - 2);
+    if (Math.random() < .08) ex.smoke.push({ x: ex.chim.x, y: ex.chim.y, r: 4, age: 0 });
+    for (const s of ex.smoke) { s.age++; s.y -= .45; s.x += .25 + wind * .3; s.r += .09;
+      ctx.globalAlpha = .28 * (1 - s.age / 240); ctx.fillStyle = night ? '#c8d2e4' : '#fff'; ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, 7); ctx.fill(); }
+    ex.smoke = ex.smoke.filter(s => s.age < 240); ctx.globalAlpha = 1;
+    for (const l of ex.lights) { const a = .3 + .7 * (.5 + .5 * Math.sin(T * l.sp + l.ph)); ctx.globalAlpha = a; ctx.drawImage(glow(l.c), l.x - 11, l.y - 11, 22, 22); }
+    const st = ex.star, sa = .75 + .25 * Math.sin(T * 1.6); ctx.globalAlpha = sa; ctx.drawImage(glow('#ffe08a'), st.x - st.s * 3, st.y - st.s * 3, st.s * 6, st.s * 6);
+    ctx.globalAlpha = 1; ctx.fillStyle = '#ffd34d'; ctx.beginPath();
+    for (let i = 0; i < 10; i++) { const an = i / 10 * Math.PI * 2 - Math.PI / 2, rr = i % 2 ? st.s * .45 : st.s; ctx.lineTo(st.x + Math.cos(an) * rr, st.y + Math.sin(an) * rr); } ctx.fill();
+    stringLights();
+  },
+  spring() { if (night) twinkle(30, H * .4); else rays(W * .3, H * .2, Math.max(W, H) * .5, '255,240,210', .05); },
+  summer() {
+    if (night) twinkle(40, H * .45); else rays(ex.sunX, H * .22, Math.max(W, H) * .55, '255,250,215', .05);
+    const { hy, sy } = ex;
+    for (let i = 0; i < 8; i++) { const k = Math.pow((i + 1) / 9, 1.5), y = hy + (sy - hy) * k, amp = 1 + i * .9;
+      ctx.strokeStyle = `rgba(255,255,255,${.07 + i * .025})`; ctx.lineWidth = 1 + i * .15; ctx.beginPath();
+      for (let x = 0; x <= W; x += 10) { const yy = y + Math.sin(x * .018 / (1 + i * .25) + T * (.6 + i * .12) + i) * amp; x ? ctx.lineTo(x, yy) : ctx.moveTo(x, yy); } ctx.stroke(); }
+    for (const p of ex.glit) { const a = Math.pow(Math.max(0, Math.sin(T * 2.6 + p.ph)), 4); if (a < .05) continue;
+      ctx.globalAlpha = a * (night ? .6 : .9); ctx.fillStyle = night ? '#dfe8ff' : '#fff';
+      ctx.fillRect(ex.sunX + p.u * (16 + p.v * W * .18), hy + 3 + p.v * (sy - hy - 10), 3 + p.v * 5, 1.2); }
+    ctx.globalAlpha = 1;
+    const fy = sy - 4 + Math.sin(T * .55) * 7; ctx.fillStyle = 'rgba(255,255,255,.55)'; ctx.beginPath(); ctx.moveTo(0, fy + 12);
+    for (let x = 0; x <= W; x += 10) ctx.lineTo(x, fy + Math.sin(x * .03 + T * 1.2) * 3 + Math.sin(x * .011 - T * .7) * 3);
+    ctx.lineTo(W, fy + 12); ctx.closePath(); ctx.fill();
+  },
+  autumn() { if (night) twinkle(30, H * .4); else rays(W * .3, H * .42, Math.max(W, H) * .6, '255,200,140', .045); }
+};
+
+/* 배경을 누르면 계절 조각이 퐁 하고 퍼져요 */
+let bursts = [];
+const BURST = { winter: ['❄', '❅', '✦'], spring: ['🌸', '✿', '🌸'], summer: ['🫧', '✦', '🐚'], autumn: ['🍁', '🍂', '✦'] };
+function spawnBurst(x, y) {
+  for (let i = 0; i < 14; i++) { const a = Math.random() * Math.PI * 2, v = 1.5 + Math.random() * 3;
+    bursts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 1.5, life: 0, max: 70 + Math.random() * 40,
+      ch: BURST[seasonKey][Math.random() * 3 | 0], s: 12 + Math.random() * 12, rot: Math.random() * 6 }); }
+  if (A.on) { const sc = [72, 74, 76, 79, 81, 84, 86, 88]; mbox(mf(sc[Math.random() * sc.length | 0]), A.ctx.currentTime, .09, 2, A.fx); }
+}
+function drawBursts(dt) {
+  const f = dt * 60; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  for (const b of bursts) { b.life += f; b.x += b.vx * f; b.y += b.vy * f; b.vx *= .97; b.vy = b.vy * .97 + .05 * f; b.rot += .03 * f;
+    ctx.save(); ctx.globalAlpha = Math.max(0, 1 - b.life / b.max); ctx.translate(b.x, b.y); ctx.rotate(b.rot);
+    ctx.font = `${b.s}px "Segoe UI Emoji", sans-serif`; ctx.fillStyle = '#fff'; ctx.fillText(b.ch, 0, 0); ctx.restore(); }
+  bursts = bursts.filter(b => b.life < b.max);
+}
+
+/* 실제 사진 (Unsplash 무료 라이선스). 인터넷이 없으면 그림 배경으로 대신해요 */
+const PHOTOS = {
+  winter: { day: ['1612434714352-2041a83e0273', 'Jana Leu'], night: ['1741948924635-13a7ddbc6a05', 'Sean C Davis'] },
+  spring: { day: ['1680422971722-16504e7853ff', 'Taewoo Kim'], night: ['1744204876894-2591d3b1f42e', 'Takashi Miyazaki'] },
+  summer: { day: ['1672841828478-2fad29c8fa25', 'Simon Spring'], night: ['1686080186970-4de7f7ad70cc', 'Steven Van Elk'] },
+  autumn: { day: ['1697070510563-994d6a3bf000', 'Nikhil Mistry'], night: ['1762862064886-72a3dcc25230', 'Maksim Samuilionak'] }
+};
+let photoOK = false, photoReq = 0, illus = 1, photoKey = '';
+function loadPhoto() {
+  const key = seasonKey + (night ? 'N' : 'D'); if (key === photoKey) return; photoKey = key;
+  const [id, by] = PHOTOS[seasonKey][night ? 'night' : 'day'], req = ++photoReq;
+  const w = Math.min(2560, Math.ceil(Math.max(screen.width, innerWidth) * Math.min(devicePixelRatio || 1, 2) / 320) * 320);
+  const url = `https://images.unsplash.com/photo-${id}?auto=format&fit=crop&w=${w}&q=80`;
+  photoOK = false; document.body.classList.remove('photo-mode'); document.querySelectorAll('.photo').forEach(l => l.classList.remove('show'));
+  $('#credit').textContent = '';
+  const img = new Image();
+  img.onload = () => {
+    if (req !== photoReq) return;
+    const l = $('#ph1').style.backgroundImage ? $('#ph2') : $('#ph1'), other = l.id === 'ph1' ? $('#ph2') : $('#ph1');
+    other.style.backgroundImage = ''; l.style.backgroundImage = `url("${url}")`;
+    l.classList.add('show'); photoOK = true; document.body.classList.add('photo-mode');
+    $('#credit').innerHTML = `Photo · ${by} / <a href="https://unsplash.com/?utm_source=season_stopwatch&utm_medium=referral" target="_blank" rel="noopener">Unsplash</a>`;
+  };
+  img.onerror = () => { if (req === photoReq) photoKey = ''; };
+  img.src = url;
+}
+
+function buildScene() {
+  const r = rng({ spring: 11, summer: 22, autumn: 33, winter: 44 }[seasonKey] + (night ? 5 : 0));
+  g.setTransform(DPR, 0, 0, DPR, 0, 0); ex = {};
+  ({ spring: sSpring, summer: sSummer, autumn: sAutumn, winter: sWinter })[seasonKey](r);
+  initParts();
+}
+function resize() {
+  DPR = Math.min(devicePixelRatio || 1, 2); W = innerWidth; H = innerHeight;
+  for (const c of [cv, bg]) { c.width = W * DPR; c.height = H * DPR; }
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0); buildScene();
+}
+let rT; addEventListener('resize', () => { clearTimeout(rT); rT = setTimeout(resize, 150); });
+addEventListener('pointermove', e => { if (lastMX != null) mouseVX = Math.max(-4, Math.min(4, mouseVX + (e.clientX - lastMX) * .015)); lastMX = e.clientX; });
+
+function frame(ts) {
+  const dt = Math.min(.05, (ts - lastTs) / 1000 || .016); lastTs = ts; T = ts / 1000;
+  mouseVX *= .96; wind = Math.sin(T * .27) * .35 + Math.sin(T * .071) * .5 + mouseVX;
+  illus = photoOK ? Math.max(0, illus - dt / 1.6) : 1;
+  ctx.clearRect(0, 0, W, H);
+  if (illus > 0) { ctx.globalAlpha = illus; ctx.drawImage(bg, 0, 0, W, H); ctx.globalAlpha = 1; if (!photoOK) DYN[seasonKey](); }
+  if (photoOK) drawOrbs(dt);
+  drawParts(dt); drawBursts(dt);
+  renderTime();
+  requestAnimationFrame(frame);
+}
+
+/* ════════════════ 오디오 ════════════════ */
+const A = { ctx: null, on: false, userOff: false, timers: [], amb: [], st: null, seq: null };
+const mf = m => 440 * Math.pow(2, (m - 69) / 12);
+const NOTE = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+const nm = n => 12 * (+n.slice(-1) + 1) + NOTE[n[0]];
+const SILENT_NIGHT = ('G4:1.5 A4:.5 G4:1 E4:3 G4:1.5 A4:.5 G4:1 E4:3 D5:2 D5:1 B4:3 C5:2 C5:1 G4:3 ' +
+  'A4:2 A4:1 C5:1.5 B4:.5 A4:1 G4:1.5 A4:.5 G4:1 E4:3 A4:2 A4:1 C5:1.5 B4:.5 A4:1 G4:1.5 A4:.5 G4:1 E4:3 ' +
+  'D5:2 D5:1 F5:1.5 D5:.5 B4:1 C5:3 E5:3 C5:1 G4:1 E4:1 G4:1.5 F4:.5 D4:1 C4:6').split(' ').map(s => { const [n, b] = s.split(':'); return [nm(n), +b]; });
+const SN_CHORDS = 'C C C C G G C C F F C C F F C C G G C C C G C C'.split(' ');
+const CHORD = { C: [48, 52, 55], G: [43, 47, 50], F: [41, 45, 48] };
+const GEN = {
+  spring: { key: 65, bpm: 80, scale: [0, 2, 4, 7, 9], prog: [[0, 'M'], [9, 'm'], [5, 'M'], [7, 'M']], dens: .55 },
+  summer: { key: 62, bpm: 96, scale: [0, 2, 4, 7, 9], prog: [[0, 'M'], [7, 'M'], [9, 'm'], [5, 'M']], dens: .6 },
+  autumn: { key: 57, bpm: 62, scale: [0, 3, 5, 7, 10], prog: [[0, 'm'], [8, 'M'], [3, 'M'], [10, 'M']], dens: .5 }
+};
+
+function initAudio() {
+  if (A.ctx) return;
+  const c = A.ctx = new (window.AudioContext || window.webkitAudioContext)();
+  A.master = c.createGain(); A.master.gain.value = +$('#vol').value; A.master.connect(c.destination);
+  const len = c.sampleRate * 3.2, ir = c.createBuffer(2, len, c.sampleRate);
+  for (let ch = 0; ch < 2; ch++) { const d = ir.getChannelData(ch); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2.4); }
+  A.rev = c.createConvolver(); A.rev.buffer = ir; const rg = c.createGain(); rg.gain.value = .6; A.rev.connect(rg).connect(A.master);
+  A.music = c.createGain(); A.music.connect(A.master); A.music.connect(A.rev);
+  A.nature = c.createGain(); A.nature.connect(A.master);
+  A.fx = c.createGain(); A.fx.gain.value = .7; A.fx.connect(A.master); A.fx.connect(A.rev);
+  const nl = c.sampleRate * 4; A.brown = c.createBuffer(1, nl, c.sampleRate); A.white = c.createBuffer(1, nl, c.sampleRate);
+  const bd = A.brown.getChannelData(0), wd = A.white.getChannelData(0); let last = 0;
+  for (let i = 0; i < nl; i++) { const w = Math.random() * 2 - 1; wd[i] = w; last = (last + .02 * w) / 1.02; bd[i] = last * 3.5; }
+}
+function mbox(freq, t, vel, dur = 2.4, dest = A.music) {
+  const c = A.ctx, o = c.createOscillator(), o2 = c.createOscillator(), gn = c.createGain(), g2 = c.createGain();
+  o.type = 'sine'; o.frequency.value = freq; o2.type = 'sine'; o2.frequency.value = freq * 3.01;
+  gn.gain.setValueAtTime(0, t); gn.gain.linearRampToValueAtTime(vel, t + .006); gn.gain.exponentialRampToValueAtTime(.0001, t + dur);
+  g2.gain.setValueAtTime(0, t); g2.gain.linearRampToValueAtTime(vel * .28, t + .004); g2.gain.exponentialRampToValueAtTime(.0001, t + dur * .35);
+  o.connect(gn).connect(dest); o2.connect(g2).connect(dest);
+  o.start(t); o2.start(t); o.stop(t + dur + .05); o2.stop(t + dur + .05);
+}
+function pad(freq, t, dur, vel) {
+  const c = A.ctx, o = c.createOscillator(), f = c.createBiquadFilter(), gn = c.createGain();
+  o.type = 'triangle'; o.frequency.value = freq; f.type = 'lowpass'; f.frequency.value = 700;
+  gn.gain.setValueAtTime(0, t); gn.gain.linearRampToValueAtTime(vel, t + dur * .35); gn.gain.linearRampToValueAtTime(0, t + dur * 1.05);
+  o.connect(f).connect(gn).connect(A.music); o.start(t); o.stop(t + dur * 1.1);
+}
+function stepWinter(st) {
+  const beat = 60 / 60;
+  if (st.i >= SILENT_NIGHT.length) { st.i = 0; st.b = 0; st.t += beat * 4; return; }
+  const [m, b] = SILENT_NIGHT[st.i];
+  for (let k = Math.ceil(st.b - 1e-6); k < st.b + b - 1e-6; k++) if (k % 3 === 0) {
+    const tt = st.t + (k - st.b) * beat, ch = CHORD[SN_CHORDS[k / 3]];
+    ch.forEach((n, j) => mbox(mf(n + 12), tt + j * beat, .055, 2)); pad(mf(ch[0]), tt, beat * 3, .035);
+  }
+  mbox(mf(m + 12), st.t, .2, 2.8);
+  st.t += b * beat; st.b += b; st.i++;
+}
+function stepGen(st, cfg) {
+  const sd = 60 / cfg.bpm / 2, s = st.i, [root, q] = cfg.prog[Math.floor(s / 8) % cfg.prog.length];
+  const tones = [root, root + (q === 'M' ? 4 : 3), root + 7];
+  if (s % 8 === 0) tones.forEach(tn => pad(mf(cfg.key + tn - 12), st.t, sd * 8, .025));
+  if (s % 2 === 0) mbox(mf(cfg.key + tones[[0, 1, 2, 1][(s % 8) / 2]]), st.t, .055, 1.8);
+  if (Math.random() < (s % 2 ? cfg.dens * .35 : cfg.dens)) {
+    st.mi = Math.max(0, Math.min(9, st.mi + [-2, -1, -1, 0, 1, 1, 2][Math.random() * 7 | 0]));
+    mbox(mf(cfg.key + 12 + cfg.scale[st.mi % 5] + 12 * Math.floor(st.mi / 5)), st.t, .11 + Math.random() * .06, 2.4);
+  }
+  st.t += sd; st.i++;
+}
+function startMusic() {
+  clearInterval(A.seq); const st = A.st = { t: A.ctx.currentTime + .3, i: 0, b: 0, mi: 4 };
+  A.seq = setInterval(() => {
+    const now = A.ctx.currentTime; if (st.t < now) st.t = now + .1;
+    while (st.t < now + .6) seasonKey === 'winter' ? stepWinter(st) : stepGen(st, GEN[seasonKey]);
+  }, 100);
+}
+function noiseSrc(buf) { const s = A.ctx.createBufferSource(); s.buffer = buf; s.loop = true; s.loopStart = 0; return s; }
+function lfo(param, rate, depth) { const c = A.ctx, o = c.createOscillator(), gn = c.createGain(); o.frequency.value = rate; gn.gain.value = depth; o.connect(gn).connect(param); o.start(); A.amb.push(o); }
+function every(fn, min, max) { const loop = () => { fn(); A.timers.push(setTimeout(loop, min + Math.random() * (max - min))); }; A.timers.push(setTimeout(loop, min)); }
+function bed(type, freq, gain, lrate, ldepth, frate, fdepth) {
+  const c = A.ctx, s = noiseSrc(A.brown), f = c.createBiquadFilter(), gn = c.createGain();
+  f.type = type; f.frequency.value = freq; gn.gain.value = gain; s.connect(f).connect(gn).connect(A.nature); s.start(0, Math.random() * 3);
+  if (lrate) lfo(gn.gain, lrate, ldepth); if (frate) lfo(f.frequency, frate, fdepth); A.amb.push(s);
+}
+function crackle() { const c = A.ctx, t = c.currentTime, s = c.createBufferSource(), f = c.createBiquadFilter(), gn = c.createGain();
+  s.buffer = A.white; f.type = 'highpass'; f.frequency.value = 1500 + Math.random() * 2500; const v = .03 + Math.random() * .1;
+  gn.gain.setValueAtTime(v, t); gn.gain.exponentialRampToValueAtTime(.0001, t + .02 + Math.random() * .05);
+  s.connect(f).connect(gn).connect(A.nature); s.start(t, Math.random() * 3, .1); }
+function chirp() { const c = A.ctx; let t = c.currentTime; const n = 2 + Math.random() * 4 | 0, f0 = 2400 + Math.random() * 1800;
+  for (let i = 0; i < n; i++) { const o = c.createOscillator(), gn = c.createGain(); o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f0 * (1.2 + Math.random() * .4), t + .07);
+    gn.gain.setValueAtTime(0, t); gn.gain.linearRampToValueAtTime(.035, t + .01); gn.gain.exponentialRampToValueAtTime(.0001, t + .09);
+    o.connect(gn).connect(A.nature); o.start(t); o.stop(t + .1); t += .11 + Math.random() * .06; } }
+function cricket() { const c = A.ctx; let t = c.currentTime;
+  for (let i = 0; i < 3; i++) { const o = c.createOscillator(), gn = c.createGain(); o.frequency.value = 4600;
+    gn.gain.setValueAtTime(0, t); gn.gain.linearRampToValueAtTime(.012, t + .005); gn.gain.linearRampToValueAtTime(0, t + .03);
+    o.connect(gn).connect(A.nature); o.start(t); o.stop(t + .04); t += .055; } }
+function startNature() {
+  stopNature();
+  if (seasonKey === 'winter') { bed('lowpass', 420, .22, .07, .14); bed('lowpass', 160, .18); every(crackle, 60, 420); }
+  else if (seasonKey === 'spring') { bed('lowpass', 900, .07, .1, .05); every(chirp, 1500, 5500); }
+  else if (seasonKey === 'summer') { bed('lowpass', 750, .3, .11, .26, .11, 420); }
+  else { bed('lowpass', 600, .14, .05, .1); bed('bandpass', 2500, .05, .3, .04); every(cricket, 700, 1300); }
+}
+function stopNature() { A.amb.forEach(n => { try { n.stop(); } catch (e) {} n.disconnect(); }); A.amb = []; A.timers.forEach(clearTimeout); A.timers = []; }
+function applyMix() {
+  if (!A.ctx) return; const t = A.ctx.currentTime;
+  A.music.gain.setTargetAtTime($('#musicChk').checked && player.paused ? 1 : 0, t, .4);
+  A.nature.gain.setTargetAtTime($('#natureChk').checked ? (player.paused ? 1 : .45) : 0, t, .4);
+}
+function soundOn() {
+  initAudio(); A.ctx.resume(); A.on = true; A.userOff = false;
+  startMusic(); startNature(); applyMix(); updateSoundUI();
+}
+function soundOff() {
+  A.on = false; A.userOff = true; clearInterval(A.seq); stopNature(); if (A.ctx) A.ctx.suspend(); player.pause(); updateSoundUI();
+}
+function updateSoundUI() { $('#soundBtn').textContent = A.on ? '🔇 소리 끄기' : '🔈 소리 켜기'; $('#fab').classList.toggle('playing', A.on); }
+function chime(notes) { if (!A.on) return; const t = A.ctx.currentTime; notes.forEach((n, i) => mbox(mf(n), t + i * .12, .12, 1.8, A.fx)); }
+
+/* 내 음원 */
+const player = $('#player'); let list = [], li = 0;
+$('#fileIn').addEventListener('change', e => {
+  list.forEach(u => URL.revokeObjectURL(u.url));
+  list = [...e.target.files].map(f => ({ name: f.name.replace(/\.[^.]+$/, ''), url: URL.createObjectURL(f) })); li = 0;
+  if (list.length) { if (!A.on) soundOn(); playTrack(); }
+});
+function playTrack() { const tr = list[li]; player.src = tr.url; player.volume = +$('#vol').value; player.play(); renderNP(); }
+function renderNP() {
+  if (!list.length) { $('#np').innerHTML = ''; return; }
+  $('#np').innerHTML = `<button class="pill" id="pp">${player.paused ? '▶' : '⏸'}</button><b>♪ ${list[li].name}</b><button class="pill" id="nx">⏭</button>`;
+  $('#pp').onclick = () => { player.paused ? player.play() : player.pause(); };
+  $('#nx').onclick = () => { li = (li + 1) % list.length; playTrack(); };
+}
+player.addEventListener('ended', () => { li = (li + 1) % list.length; playTrack(); });
+['play', 'pause'].forEach(ev => player.addEventListener(ev, () => { applyMix(); renderNP(); }));
+
+/* ════════════════ 스탑워치 ════════════════ */
+let running = false, startT = 0, elapsed = 0, laps = [];
+const pad2 = n => String(n).padStart(2, '0');
+const cur = () => running ? elapsed + (performance.now() - startT) : elapsed;
+function fmt(ms) { const h = Math.floor(ms / 3600000), m = Math.floor(ms / 60000) % 60, s = Math.floor(ms / 1000) % 60, cs = Math.floor(ms / 10) % 100;
+  return { h, ms: `${pad2(m)}:${pad2(s)}`, cs: '.' + pad2(cs), full: (h ? h + ':' : '') + `${pad2(m)}:${pad2(s)}.${pad2(cs)}` }; }
+const PROG = $('#prog'), DOT = $('#dot'), C = 2 * Math.PI * 116;
+let lastShown = '';
+function renderTime() {
+  const t = cur(), f = fmt(t), key = f.h + f.ms + f.cs;
+  if (key !== lastShown) { lastShown = key; $('#main').textContent = f.ms; $('#cs').textContent = f.cs; $('#hrs').textContent = f.h ? f.h + '시간' : ''; }
+  const mins = Math.floor(t / 60000);
+  if (running && mins > lastMin) { lastMin = mins; chime([84, 88, 91]); const d = $('#dial'); d.classList.remove('flash'); void d.offsetWidth; d.classList.add('flash');
+    showQuote(`${SEASONS[seasonKey].icon} ${mins}분째, 잘 머물고 있어요.`, true); }
+  const p = (t % 60000) / 60000; PROG.style.strokeDashoffset = C * (1 - p);
+  const a = p * Math.PI * 2 - Math.PI / 2; DOT.setAttribute('cx', 130 + Math.cos(a) * 116); DOT.setAttribute('cy', 130 + Math.sin(a) * 116);
+}
+let lastMin = 0;
+function korDur(ms) { const h = Math.floor(ms / 3600000), m = Math.floor(ms / 60000) % 60, s = Math.floor(ms / 1000) % 60;
+  return (h ? h + '시간 ' : '') + (m ? m + '분 ' : '') + (h ? '' : s + '초'); }
+function toggle() {
+  if (running) { elapsed = cur(); running = false; chime([79, 74]);
+    const it = $('#intent').value.trim(), s = SEASONS[seasonKey];
+    showQuote(`${s.icon} ${it ? `‘${it}’에 ` : ''}${korDur(elapsed).trim()} 동안 머물렀어요. 수고했어요.`, true); startBreath(); }
+  else { startT = performance.now(); running = true; chime([76, 83]); stopBreath(); }
+  updateBtns(); save();
+}
+function lapOrReset() { running ? lap() : reset(); }
+function lap() { laps.push(cur()); renderLaps(); chime([86]); save(); const s = SEASONS[seasonKey];
+  showQuote(`${s.lapIcon} 랩 ${laps.length} — ${LAP_CHEERS[(laps.length - 1) % LAP_CHEERS.length]}`, true); }
+function reset() { running = false; elapsed = 0; laps = []; lastMin = 0; stopBreath(); renderLaps(); updateBtns(); save(); }
+
+/* 멈춘 동안의 숨 고르기 (다이얼 숨쉬기 6초 주기에 맞춤) */
+let breathTimer = null;
+function startBreath() {
+  stopBreath(); const d = $('#dial'), ic = $('#tIcon'); let inhale = true;
+  d.classList.remove('breathe'); void d.offsetWidth; d.classList.add('breathe');
+  const cue = () => { ic.classList.add('cue'); ic.textContent = inhale ? '들이쉬고…' : '내쉬고…'; inhale = !inhale; };
+  cue(); breathTimer = setInterval(cue, 3000);
+}
+function stopBreath() { clearInterval(breathTimer); breathTimer = null; const ic = $('#tIcon'); ic.classList.remove('cue'); ic.textContent = SEASONS[seasonKey].icon; }
+
+/* 새로고침해도 기록·설정이 남아요 */
+const KEY = 'season-stopwatch-v1';
+function save() {
+  try { localStorage.setItem(KEY, JSON.stringify({ elapsed: cur(), running, wall: Date.now(), laps, lastMin,
+    seasonMode, vol: +$('#vol').value, music: $('#musicChk').checked, nature: $('#natureChk').checked, intent: $('#intent').value })); } catch (e) {}
+}
+function load() {
+  let d; try { d = JSON.parse(localStorage.getItem(KEY)); } catch (e) {} if (!d) return;
+  elapsed = d.elapsed + (d.running ? Date.now() - d.wall : 0); running = !!d.running; startT = performance.now();
+  laps = d.laps || []; lastMin = Math.floor(elapsed / 60000);
+  if (d.seasonMode && d.seasonMode !== 'auto') { seasonMode = d.seasonMode; seasonKey = seasonMode; }
+  $('#vol').value = d.vol ?? .6; $('#musicChk').checked = d.music ?? true; $('#natureChk').checked = d.nature ?? true; $('#intent').value = d.intent || '';
+}
+$('#intent').addEventListener('input', save);
+$('#intent').addEventListener('keydown', e => { if (e.key === 'Enter') e.target.blur(); });
+function updateBtns() {
+  const sb = $('#startBtn'), lb = $('#lapBtn');
+  sb.textContent = running ? '정지' : elapsed > 0 ? '계속' : '시작'; sb.classList.toggle('running', running);
+  lb.textContent = running || elapsed === 0 ? '랩' : '리셋'; lb.disabled = !running && elapsed === 0;
+  $('#dial').classList.toggle('breathe', !running);
+}
+function renderLaps() {
+  const s = SEASONS[seasonKey], sp = laps.map((t, i) => t - (i ? laps[i - 1] : 0));
+  let b = -1, w = -1; if (sp.length >= 2) { b = sp.indexOf(Math.min(...sp)); w = sp.indexOf(Math.max(...sp)); }
+  $('#laps').innerHTML = sp.map((v, i) => {
+    const cls = i === b ? 'best' : i === w ? 'worst' : '', ic = i === b ? s.best : i === w ? s.worst : s.lapIcon;
+    const tag = i === b ? '<span class="tag">가장 빠름</span>' : i === w ? '<span class="tag">가장 느림</span>' : '';
+    return `<li class="${cls}"><span class="ic">${ic}</span><span class="nm">랩 ${i + 1} ${tag}</span><span class="sp">${fmt(v).full}</span><span class="tot">${fmt(laps[i]).full}</span></li>`;
+  }).reverse().join('');
+}
+$('#startBtn').addEventListener('click', toggle);
+$('#lapBtn').addEventListener('click', lapOrReset);
+document.addEventListener('keydown', e => {
+  if (e.target.matches('input')) return;
+  if (e.code === 'Space') { e.preventDefault(); toggle(); }
+  else if (e.key === 'l' || e.key === 'L' || e.key === 'ㅣ') { if (running) lap(); }
+  else if (e.key === 'r' || e.key === 'R' || e.key === 'ㄱ') reset();
+});
+
+/* ════════════════ 문구 · 날짜 ════════════════ */
+let qi = 0, qTimer, holdUntil = 0;
+function showQuote(text, hold) {
+  const q = $('#quote'); q.classList.add('fade');
+  setTimeout(() => { q.textContent = text; q.classList.remove('fade'); }, 400);
+  if (hold) holdUntil = Date.now() + 5000;
+}
+function nextQuote() { if (Date.now() < holdUntil) return; const qs = SEASONS[seasonKey].quotes; qi = (qi + 1) % qs.length; showQuote(qs[qi]); }
+function specialText() {
+  const d = new Date(), m = d.getMonth() + 1, day = d.getDate(), real = seasonOf(m) === seasonKey;
+  if (seasonKey !== 'winter') return SEASONS[seasonKey].special;
+  if (real && m === 12) return day < 24 ? `🎄 크리스마스까지 ${25 - day}일` : day === 24 ? '🎄 오늘은 크리스마스 이브' : day === 25 ? '🎅 Merry Christmas!' : '✨ 따뜻한 연말 보내세요';
+  if (real) return '🧣 새해에도 따뜻하게';
+  return '❄️ Let it snow';
+}
+function updateDate() {
+  const d = new Date();
+  $('#date').textContent = d.toLocaleDateString('ko-KR', { month: 'long', day: 'numeric', weekday: 'long' }) + ' · ' +
+    d.toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' }) + ' · ' + SEASONS[seasonKey].label + (night ? '밤' : '');
+  $('#special').textContent = specialText();
+  if (!nightManual && nightOf() !== night) { night = nightOf(); applySeason(); }
+}
+
+/* ════════════════ 계절 적용 ════════════════ */
+const CAPS = {
+  winter: `<svg viewBox="0 0 400 34" preserveAspectRatio="none"><path fill="#fff" d="M14 22 C14 10 30 6 48 10 C60 2 84 2 98 9 C114 0 140 2 152 10 C168 3 192 3 206 10 C222 1 250 2 262 10 C276 3 300 4 312 10 C328 2 352 4 362 12 C376 8 388 14 386 22 L386 26 C380 34 372 30 368 26 C360 31 350 33 344 26 L300 26 C296 33 288 34 284 26 L180 26 C176 32 168 33 164 26 L80 26 C76 31 70 32 66 26 L30 26 C24 30 16 29 14 22Z"/></svg>`,
+  spring: '', summer: '', autumn: ''
+};
+function applySeason() {
+  const s = SEASONS[seasonKey];
+  document.body.className = seasonKey + (night ? ' night' : ' day');
+  for (const [k, v] of Object.entries(s.vars)) document.documentElement.style.setProperty(k, v);
+  $('#cap').innerHTML = CAPS[seasonKey]; $('#d1').textContent = s.d1; $('#d2').textContent = s.d2; if (!breathTimer) $('#tIcon').textContent = s.icon;
+  $('#pSeason').textContent = s.label; $('#musicName').textContent = s.music; $('#natureName').textContent = s.nature;
+  $('#songs').innerHTML = s.songs.map(([t, a], i) => `<li><a href="${yt(a + ' ' + t)}" target="_blank" rel="noopener"><span class="n">${i + 1}</span><span class="t">${t}<span>${a}</span></span><span class="yt">YouTube</span></a></li>`).join('');
+  document.querySelectorAll('.chip[data-s]').forEach(c => c.classList.toggle('on', c.dataset.s === seasonMode));
+  $('#nightBtn').textContent = night ? '☀️' : '🌙';
+  document.title = `${s.icon} ${s.label} 스탑워치`;
+  qi = 0; showQuote(s.quotes[0]); renderLaps(); updateDate();
+  if (W) buildScene();
+  loadPhoto();
+  if (A.on) { startMusic(); startNature(); }
+}
+document.querySelectorAll('.chip[data-s]').forEach(c => c.addEventListener('click', () => {
+  seasonMode = c.dataset.s; seasonKey = seasonMode === 'auto' ? seasonOf(new Date().getMonth() + 1) : seasonMode;
+  if (seasonMode === 'auto') { nightManual = false; night = nightOf(); }
+  applySeason(); save();
+}));
+$('#nightBtn').addEventListener('click', () => { nightManual = true; night = !night; applySeason(); });
+$('#songs').addEventListener('click', e => { if (e.target.closest('a')) { $('#musicChk').checked = false; applyMix(); } });
+
+/* 패널 · 소리 */
+$('#fab').addEventListener('click', () => { const p = $('#panel'); p.hidden = !p.hidden; });
+$('#soundBtn').addEventListener('click', () => A.on ? soundOff() : soundOn());
+$('#vol').addEventListener('input', e => { const v = +e.target.value; if (A.master) A.master.gain.setTargetAtTime(v, A.ctx.currentTime, .05); player.volume = v; });
+$('#vol').addEventListener('change', save);
+$('#musicChk').addEventListener('change', () => { applyMix(); save(); });
+$('#natureChk').addEventListener('change', () => { applyMix(); save(); });
+addEventListener('pointerdown', e => {
+  if (!A.on && !A.userOff && !e.target.closest('#panel, #fab')) soundOn();
+  if (e.target === cv || e.target.classList.contains('stage')) spawnBurst(e.clientX, e.clientY);
+});
+
+function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.remove('hide'); setTimeout(() => t.classList.add('hide'), 6000); }
+
+/* 시작 */
+load(); applySeason(); updateBtns(); renderLaps(); resize(); requestAnimationFrame(frame);
+if (!running && elapsed > 0) startBreath();
+addEventListener('pagehide', save);
+qTimer = setInterval(nextQuote, 14000);
+setInterval(updateDate, 20000);
+toast(`🎵 화면을 한 번 누르면 ${SEASONS[seasonKey].label} 음악이 시작돼요`);
+</script>
+</body>
+</html>
